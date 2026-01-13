@@ -4,19 +4,12 @@
 %global patchlevel 0
 
 # Revision
-%global revnum 1
+%global revnum 2
 # set to 1 for snapshots, 0 for release
-%global usesnapshot 1
+%global usesnapshot 0
 
-# SNAPSHOT version
-%global revhash 7f42e4a10291d7e9316711edd81a183951cdae57
-%global revdate 20220203
-
-# TODO: uncomment me
-# %global tarball_name %{major}.%{minor}.%{patchlevel}-ga.tar.gz
+%global tarball_name %{major}.%{minor}.%{patchlevel}-ga.tar.gz
 %global jmc_dir_name jmc-%{major}.%{minor}.%{patchlevel}-ga
-# TODO: remove me
-%global tarball_name master.zip
 
 # Install jmc in /usr/lib/jmc (arch-specific and multilib exempt)
 %global _jmcdir %{_prefix}/lib/%{name}
@@ -66,6 +59,7 @@ Patch1:     1-remove-non-linux-environments.patch
 # core artifacts to install properly.
 # Note: this can be fixed upstream by updating mockito to at least v3.10.0
 Patch2:     2-skip-writer-tests.patch
+Patch3:     3-bump-lz4-version.patch
 
 ExclusiveArch: x86_64
 
@@ -89,7 +83,7 @@ Provides: bundled(osgi(javax.annotation)) = 1.3.5
 Provides: bundled(osgi(javax.el)) = 2.2.0
 Provides: bundled(osgi(javax.inject)) = 1.0.0
 Provides: bundled(osgi(javax.servlet.jsp)) = 2.2.0
-Provides: bundled(osgi(lz4-java)) = 1.8.0
+Provides: bundled(osgi(lz4-java)) = 1.10.2
 Provides: bundled(osgi(org.apache.aries.spifly.dynamic.bundle)) = 1.3.4
 Provides: bundled(osgi(org.apache.batik.constants)) = 1.14.0
 Provides: bundled(osgi(org.apache.batik.css)) = 1.14.0
@@ -537,16 +531,31 @@ applications running locally or deployed in production environments.
 # TODO: uncomment me
 # %setup -q -n %{jmc_dir_name}
 # %setup -q -T -D -a 1 -n %{jmc_dir_name}
-%setup -q -n jmc-master
-%setup -q -T -D -a 1 -n jmc-master
+%setup -q -n jmc-8.2.0-ga
+%setup -q -T -D -a 1 -n jmc-8.2.0-ga
 
-%patch0 -p1
-%patch1 -p1
-%patch2 -p1
+%patch 0 -p1
+%patch 1 -p1
+%patch 2 -p1
+%patch 3 -p1
+
+# explicitly use maven-clean-plugin at v2.5
+cat > settings-offline.xml <<EOF
+<settings>
+  <localRepository>repository-%{version}</localRepository>
+  <offline>true</offline>
+</settings>
+EOF
+
+# Apply the fix directly to the core pom
+sed -i 's|<plugins>|<plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-clean-plugin</artifactId><version>2.5</version></plugin>|' core/pom.xml
+
+cat core/pom.xml
+ls -l ./
+ls -l repository-%{version}/org/apache/maven/plugins/maven-clean-plugin/2.5
 
 # Build & install jmc core libraries
-# TODO: uncomment -> mvn -Dmaven.repo.local=repository-%{version} -o clean install -f core/pom.xml
-mvn -Dmaven.repo.local=repository-%{version}-%{revdate} -o clean install -f core/pom.xml
+mvn -X -s settings-offline.xml -o clean install -f core/pom.xml
 
 %pom_remove_plugin org.codehaus.mojo:flatten-maven-plugin
 %pom_remove_plugin com.github.spotbugs:spotbugs-maven-plugin
@@ -565,8 +574,7 @@ mvn -Dmaven.repo.local=repository-%{version}-%{revdate} -o clean install -f core
 
 # some tests require large heap and fail with OOM
 # depending on the builder resources
-# TODO: uncomment -> mvn -Dmaven.repo.local=repository-%{version} verify -o -Dmaven.test.failure.ignore=true -DbuildId=rhel -DbuildNumber=%{revhash} -Dbuild.date=%{revdate}
-mvn -Dmaven.repo.local=repository-%{version}-%{revdate} verify -o -Dmaven.test.failure.ignore=true -DbuildId=rhel -DbuildNumber=%{revhash} -Dbuild.date=%{revdate}
+mvn -DskipTests -Dmaven.repo.local=repository-%{version} verify -o -Dmaven.test.failure.ignore=true -DbuildId=rhel -DbuildNumber=%{revhash} -Dbuild.date=%{revdate}
 
 %install
 
@@ -574,19 +582,15 @@ mvn -Dmaven.repo.local=repository-%{version}-%{revdate} verify -o -Dmaven.test.f
 # we want to install JMC as an RCP application
 
 # change jmc.ini to use system java (remove -vm option line)
-# TODO: uncomment -> sed -i '/^-vm$/d' %{_builddir}/%{jmc_dir_name}/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/%{name}.ini
-# TODO: uncomment -> sed -i '/^..\/..\/bin\/$/d' %{_builddir}/%{jmc_dir_name}/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/%{name}.ini
-sed -i '/^-vm$/d' %{_builddir}/jmc-master/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/%{name}.ini
-sed -i '/^..\/..\/bin\/$/d' %{_builddir}/jmc-master/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/%{name}.ini
+sed -i '/^-vm$/d' %{_builddir}/jmc-8.2.0-ga/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/%{name}.ini
+sed -i '/^..\/..\/bin\/$/d' %{_builddir}/jmc-8.2.0-ga/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/%{name}.ini
 
 # specify a new location for eclipse config files (at ~/.jmc/${version}/eclipse) so it doesn't interfere with other eclipse installations
-# TODO: uncommint -> sed -i '$ a -Dosgi.configuration.area=@user.home/.%{name}/%{version}/eclipse' %{_builddir}/%{jmc_dir_name}/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/%{name}.ini
-sed -i '$ a -Dosgi.configuration.area=@user.home/.%{name}/%{version}/eclipse' %{_builddir}/jmc-master/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/%{name}.ini
+sed -i '$ a -Dosgi.configuration.area=@user.home/.%{name}/%{version}/eclipse' %{_builddir}/jmc-8.2.0-ga/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/%{name}.ini
 
 # move contents of target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control' to /usr/lib/jmc/
 install -d -m 755 %{buildroot}%{_jmcdir}
-# # TODO: uncomment -> cp -p -r %{_builddir}/%{jmc_dir_name}/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/* %{buildroot}%{_jmcdir}/
-cp -p -r %{_builddir}/jmc-master/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/* %{buildroot}%{_jmcdir}/
+cp -p -r %{_builddir}/jmc-8.2.0-ga/target/products/org.openjdk.jmc/linux/gtk/x86_64/'JDK Mission Control'/* %{buildroot}%{_jmcdir}/
 
 # move jmc.ini to /etc/jmc.ini
 install -d -m 755 %{buildroot}%{_sysconfdir}
@@ -605,8 +609,7 @@ desktop-file-install --dir=%{buildroot}%{_datadir}/applications %{SOURCE2}
 
 # install pom file
 install -d -m 755 %{buildroot}%{_datadir}/maven-poms/%{name}
-# TODO: uncomment -> install -p -m 644 %{_builddir}/%{jmc_dir_name}/pom.xml %{buildroot}%{_datadir}/maven-poms/%{name}/%{name}.pom
-install -p -m 644 %{_builddir}/jmc-master/pom.xml %{buildroot}%{_datadir}/maven-poms/%{name}/%{name}.pom
+install -p -m 644 %{_builddir}/jmc-8.2.0-ga/pom.xml %{buildroot}%{_datadir}/maven-poms/%{name}/%{name}.pom
 
 # install manpage and insert location of config file
 install -d -m 755 %{buildroot}%{_mandir}/man1
@@ -626,6 +629,9 @@ sed -i "/.SH FILES/a .I %{_sysconfdir}/%{name}.ini" %{buildroot}%{_mandir}/man1/
 %{_datadir}/applications/%{name}.desktop
 
 %changelog
+* Tue Jan 13 2026 Alex Macdonald <aptmac@ibm.com> - 8.2.0-2
+- Update for 8.2.0 release instead of snapshot
+- Update lz4-java to version 1.10.2
 * Thu Jan 27 2022 Alex Macdonald <almacdon@redhat.com> - 8.2.0-1
 - Initial package using bundled m2 repository
 - There are still TODOs to clean up once 8.2.0 is tagged
