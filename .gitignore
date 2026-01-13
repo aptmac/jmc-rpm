@@ -3,6 +3,7 @@ master.zip
 repository-*.tar.gz
 
 jmc-master
+jmc-*-ga
 repository-*
 logs
 

@@ -1,4 +1,4 @@
-# Offline builds of JDK Mission Control (JMC)
+# Offline builds of JDK Mission Control (JMC) 8.2.0
 
 This repository contains a number of scripts and patches that can be used to prepare for offline Maven builds of JMC.
 
